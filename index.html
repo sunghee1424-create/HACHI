@@ -143,13 +143,17 @@ async function notify(){if(!notifOn())return;if(!document.hidden&&S.view==='chat
  try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.showNotification('HACHI',o);else new Notification('HACHI',o)}catch(e){}}
 function unread(){const K=key();if(!K)return 0;const lr=+ls('read_'+K)||0;return S.chats.filter(c=>c.k===K&&c.by!==S.me&&c.t>lr).length}
 function markRead(){const K=key();if(!K)return;ls('read_'+K,String(Math.max(0,...S.chats.filter(c=>c.k===K).map(c=>c.t))))}
+async function askNotif(){
+ let r;try{r=await Notification.requestPermission()}catch(e){r=await new Promise(res=>Notification.requestPermission(res))}
+ if(r==='granted'){ls('notif','on');try{const g=await navigator.serviceWorker.getRegistration(),o={body:'알림이 켜졌어요',icon:'icon-192.png'};if(g)await g.showNotification('HACHI',o);else new Notification('HACHI',o)}catch(e){}return true}
+ alert((r==='denied'?'알림이 차단돼 있어요.':'허용 창이 뜨지 않았어요.')+'\n주소창 왼쪽 아이콘 → 권한(사이트 설정) → 알림을 허용으로 바꾼 뒤 새로고침해 주세요.');return false}
 function nbanner(){if(!('Notification' in window)||Notification.permission!=='default'||ls('nb')==='no')return null;
  return h('div',{cls:'nb'},h('span',{text:'알림을 켜면 채팅이 올 때 알려드려요.'}),h('div',{cls:'btns'},h('button',{cls:'sm',text:'나중에',on:{click:()=>{ls('nb','no');render()}}}),
-  h('button',{cls:'pri sm',text:'켜기',on:{click:async()=>{const r=await Notification.requestPermission();if(r==='granted')ls('notif','on');render()}}})))}
+  h('button',{cls:'pri sm',text:'켜기',on:{click:async()=>{await askNotif();render()}}})))}
 function notifRow(){if(!('Notification' in window))return h('small',{style:'color:var(--sub)',text:'이 브라우저는 알림을 지원하지 않아요. 아이폰은 홈 화면에 추가한 앱에서 켜 주세요.'});
  const b=h('button',{cls:'tg',style:'width:100%;border:1px solid var(--line);border-radius:12px;padding:10px 14px'},h('span',{text:'채팅 알림'}),h('span',{cls:'sw'+(notifOn()?' on':'')}));
  b.onclick=async()=>{if(Notification.permission==='denied'){alert('브라우저(또는 기기) 설정에서 이 사이트의 알림을 허용해 주세요.');return}
-  if(Notification.permission==='default'){if(await Notification.requestPermission()!=='granted')return;ls('notif','on')}else ls('notif',notifOn()?'off':'on');
+  if(Notification.permission==='default'){if(!await askNotif())return}else ls('notif',notifOn()?'off':'on');
   b.lastChild.classList.toggle('on',notifOn());render()};return b}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 function render(){
