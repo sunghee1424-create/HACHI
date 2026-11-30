@@ -1,6 +1,7 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>HACHI</title>
+<meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#ffffff"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -38,7 +39,11 @@ aside{border-right:1px solid var(--line);padding:24px 16px;display:flex;flex-dir
 .tg{margin-top:auto;display:flex;justify-content:space-between;align-items:center;border:0;padding:10px 14px}
 .sw{width:40px;height:22px;border:1px solid var(--line);border-radius:99px;position:relative;background:var(--soft)}
 .sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--sub);transition:.2s}
-:root[data-theme="dark"] .sw::after{left:20px;background:var(--fg)}
+:root[data-theme="dark"] #tg .sw::after,.sw.on::after{left:20px;background:var(--fg)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#f4212e;margin-left:6px;vertical-align:top}
+.nb{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--soft);font-size:14px}.nb .btns{flex:none}
+.kids{margin-left:20px;padding-left:12px;border-left:1px solid var(--line)}.kids.flat{margin-left:0;padding-left:0;border-left:0}
+.cm.hl{background:var(--soft);border-radius:12px;padding:12px 8px 8px;margin-top:4px}
 main{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;overflow:auto}
 .hd{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 16px;font-weight:700;font-size:19px}
 .row{display:grid;grid-template-columns:40px 1fr;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
@@ -74,7 +79,7 @@ main{border-right:1px solid var(--line);display:flex;flex-direction:column;min-h
  .app{grid-template-columns:1fr;grid-template-rows:1fr auto}
  aside{order:2;flex-direction:row;justify-content:space-around;align-items:center;border-right:0;border-top:1px solid var(--line);padding:6px 4px;overflow:visible}
  .me{margin:0;padding:4px}.me div,.cal{display:none}.me .av{width:32px;height:32px}
- .nav{font-size:14px;padding:8px 10px}.tg{margin:0;padding:6px}.tg>span:first-child{display:none}
+ .nav{font-size:14px;padding:8px 10px}.tg{margin:0;padding:6px}#tg>span:first-child{display:none}
  main{border-right:0}.fab{bottom:calc(76px + env(safe-area-inset-bottom,0px));right:16px}
 }
 </style></head><body>
@@ -84,7 +89,7 @@ main{border-right:1px solid var(--line);display:flex;flex-direction:column;min-h
 <aside>
  <button class="me" id="meBtn"></button>
  <button class="nav" data-v="home">홈</button>
- <button class="nav" data-v="chat">채팅</button>
+ <button class="nav" data-v="chat">채팅<span class="dot" id="cdot" hidden></span></button>
  <button class="nav" data-v="gallery">갤러리</button>
  <button class="nav" data-v="write">글쓰기</button>
  <div class="cal" id="cal"></div>
@@ -127,12 +132,29 @@ async function start(){render();
  const sub=(q,k,f)=>q.onSnapshot(s=>{f(s);if(k)S[k]=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
  sub(db.collection('accounts'),null,s=>{S.acc={};s.docs.forEach(d=>S.acc[d.id]=d.data());if(!ok())setTimeout(()=>{if(!ok()&&!$('.ov'))sheet()},800)});
  sub(db.collection('posts').orderBy('t','desc').limit(300),'posts',()=>{});
- sub(db.collection('chats').orderBy('t','asc').limit(500),'chats',()=>{});
+ sub(db.collection('chats').orderBy('t','asc').limit(500),'chats',s=>{if(S._ci)s.docChanges().forEach(ch=>{if(ch.type==='added'){const c=ch.doc.data();if(c.by!==S.me&&c.k===key()&&c.t>Date.now()-120000)notify()}});S._ci=1});
  sub(db.collection('comments').orderBy('t','asc').limit(1000),'comments',()=>{});
  sub(db.collection('photos').orderBy('t','desc').limit(300),'photos',()=>{});
 }
 
+const notifOn=()=>'Notification' in window&&Notification.permission==='granted'&&ls('notif')!=='off';
+async function notify(){if(!notifOn())return;if(!document.hidden&&S.view==='chat')return;
+ const o={body:'채팅이 도착했어요',icon:'icon-192.png',badge:'icon-192.png',tag:'hachi-chat',renotify:true};
+ try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.showNotification('HACHI',o);else new Notification('HACHI',o)}catch(e){}}
+function unread(){const K=key();if(!K)return 0;const lr=+ls('read_'+K)||0;return S.chats.filter(c=>c.k===K&&c.by!==S.me&&c.t>lr).length}
+function markRead(){const K=key();if(!K)return;ls('read_'+K,String(Math.max(0,...S.chats.filter(c=>c.k===K).map(c=>c.t))))}
+function nbanner(){if(!('Notification' in window)||Notification.permission!=='default'||ls('nb')==='no')return null;
+ return h('div',{cls:'nb'},h('span',{text:'알림을 켜면 채팅이 올 때 알려드려요.'}),h('div',{cls:'btns'},h('button',{cls:'sm',text:'나중에',on:{click:()=>{ls('nb','no');render()}}}),
+  h('button',{cls:'pri sm',text:'켜기',on:{click:async()=>{const r=await Notification.requestPermission();if(r==='granted')ls('notif','on');render()}}})))}
+function notifRow(){if(!('Notification' in window))return h('small',{style:'color:var(--sub)',text:'이 브라우저는 알림을 지원하지 않아요. 아이폰은 홈 화면에 추가한 앱에서 켜 주세요.'});
+ const b=h('button',{cls:'tg',style:'width:100%;border:1px solid var(--line);border-radius:12px;padding:10px 14px'},h('span',{text:'채팅 알림'}),h('span',{cls:'sw'+(notifOn()?' on':'')}));
+ b.onclick=async()=>{if(Notification.permission==='denied'){alert('브라우저(또는 기기) 설정에서 이 사이트의 알림을 허용해 주세요.');return}
+  if(Notification.permission==='default'){if(await Notification.requestPermission()!=='granted')return;ls('notif','on')}else ls('notif',notifOn()?'off':'on');
+  b.lastChild.classList.toggle('on',notifOn());render()};return b}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 function render(){
+ if(S.view==='chat'&&!document.hidden)markRead();
+ {const un=unread();$('#cdot').hidden=!un;document.title=un?'(●) HACHI':'HACHI';try{un?navigator.setAppBadge&&navigator.setAppBadge(un):navigator.clearAppBadge&&navigator.clearAppBadge()}catch(e){}}
  document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v===S.view));
  $('#meBtn').replaceChildren(av(S.me),h('div',{},h('b',{text:ok()?nm(S.me):'계정 선택'}),h('small',{text:ok()&&S.acc[S.me].pair?'짝 · '+nm(S.acc[S.me].pair):'짝 없음'})));
  cal();
@@ -153,7 +175,7 @@ function home(){
   h('div',{cls:'nm'},h('b',{text:nm(p.by)}),h('small',{text:'· '+ago(p.t)})),
   p.text?h('div',{cls:'tx',text:p.text}):null,safe(p.img)?h('img',{cls:'pi',src:safe(p.img)}):null,
   acts(p),S.open.has(p.id)?thread(p):null))):[h('div',{cls:'em',text:'아직 글이 없어요.'})];
- return[h('div',{cls:'hd',text:'타임라인'}),cmp,...list];
+ return[h('div',{cls:'hd',text:'타임라인'}),...[nbanner()].filter(Boolean),cmp,...list];
 }
 const EM=['❤️','😂','😮','😢','👍'];
 function react(p,e){if(!ok())return sheet();const r=JSON.parse(JSON.stringify(p.r||{}));let a=r[e]||[];a=a.includes(S.me)?a.filter(x=>x!==S.me):[...a,S.me];if(a.length)r[e]=a;else delete r[e];db.collection('posts').doc(p.id).update({r})}
@@ -164,12 +186,15 @@ function acts(p){const r=p.r||{},cn=S.comments.filter(c=>c.post===p.id).length;
   h('button',{cls:'ic sm',text:'댓글'+(cn?' '+cn:''),on:{click:()=>{S.open.has(p.id)?S.open.delete(p.id):S.open.add(p.id);render()}}}),
   p.by===S.me?h('button',{cls:'ic sm',style:'margin-left:auto',text:'삭제',on:{click:()=>{if(confirm('삭제할까요?'))db.collection('posts').doc(p.id).delete()}}}):null),pk)}
 function thread(p){const cs=S.comments.filter(c=>c.post===p.id),rt=S.rep&&S.rep.post===p.id?S.rep.id:'';
- const one=(c,rp)=>h('div',{cls:'cm'+(rp?' rp':'')},av(c.by),h('div',{},h('div',{cls:'nm'},h('b',{text:nm(c.by)}),h('small',{text:'· '+ago(c.t)})),h('div',{cls:'tx',text:c.text}),
-  h('div',{cls:'acts'},rp?null:h('button',{cls:'ic sm',text:'답글',on:{click:()=>{S.rep={post:p.id,id:c.id};render();const i=$('#ci'+p.id);i&&i.focus()}}}),
-   c.by===S.me?h('button',{cls:'ic sm',text:'삭제',on:{click:()=>{if(confirm('댓글을 삭제할까요?'))db.collection('comments').doc(c.id).delete()}}}):null)));
+ const ids=new Set(cs.map(c=>c.id)),kids={};cs.forEach(c=>{const k=c.parent&&ids.has(c.parent)?c.parent:'';(kids[k]=kids[k]||[]).push(c)});
+ const del=async c=>{if(!confirm('댓글을 삭제할까요?'+((kids[c.id]||[]).length?'\n달린 답글도 함께 삭제돼요.':'')))return;const all=[],walk=x=>{all.push(x.id);(kids[x.id]||[]).forEach(walk)};walk(c);await Promise.all(all.map(id=>db.collection('comments').doc(id).delete()))};
+ const one=(c,d)=>{const ch=kids[c.id]||[];return h('div',{},h('div',{cls:'cm'+(rt===c.id?' hl':'')},av(c.by),h('div',{},h('div',{cls:'nm'},h('b',{text:nm(c.by)}),h('small',{text:'· '+ago(c.t)})),h('div',{cls:'tx',text:c.text}),
+  h('div',{cls:'acts'},h('button',{cls:'ic sm',text:'답글',on:{click:()=>{S.rep={post:p.id,id:c.id};render();const i=$('#ci'+p.id);i&&i.focus()}}}),
+   c.by===S.me?h('button',{cls:'ic sm',text:'삭제',on:{click:()=>del(c)}}):null))),
+  ch.length?h('div',{cls:'kids'+(d>=3?' flat':'')},ch.map(x=>one(x,d+1))):null)};
  const go=async()=>{const t=inp.value.trim();if(!t)return;if(!ok())return sheet();inp.value='';await db.collection('comments').add({post:p.id,parent:rt,by:S.me,text:t,t:Date.now()});S.rep=null;render()};
  const inp=h('input',{id:'ci'+p.id,placeholder:rt?nm((cs.find(c=>c.id===rt)||{}).by)+'님에게 답글':'댓글 달기',on:{keydown:e=>{if(e.key==='Enter'&&!e.isComposing)go()}}});
- return h('div',{cls:'th'},cs.filter(c=>!c.parent).flatMap(c=>[one(c),...cs.filter(x=>x.parent===c.id).map(x=>one(x,1))]),
+ return h('div',{cls:'th'},(kids['']||[]).map(c=>one(c,0)),
   h('div',{cls:'bar2'},inp,rt?h('button',{cls:'ic sm',text:'취소',on:{click:()=>{S.rep=null;render()}}}):null,h('button',{cls:'ic snd',title:'등록',on:{click:go}},svg(SEND))))}
 async function post(){const t=$('#cmp').value.trim();if(!ok())return sheet();if(!t&&!S.img)return;
  await db.collection('posts').add({by:S.me,text:t,img:S.img||'',t:Date.now()});$('#cmp').value='';S.img=null;render()}
@@ -179,7 +204,7 @@ function chat(){
   h('div',{cls:'b'+(mine?' mine':''),title:mine?'눌러서 삭제':'',on:mine?{click:()=>{if(confirm('메시지를 삭제할까요?'))db.collection('chats').doc(c.id).delete()}}:{}},safe(c.img)?h('img',{src:safe(c.img)}):h('span',{text:c.text||''})),
   h('div',{cls:'bt'+(mine?' mine':''),text:(mine?'':nm(c.by)+' · ')+ago(c.t)})]}):[h('div',{cls:'em',text:K?'첫 메시지를 보내 보세요.':'프로필에서 짝 계정을 먼저 골라 주세요.'})];
  const send=async(img)=>{if(!key())return sheet(ok()?S.me:undefined);const i=$('#cin'),t=i.value.trim();if(!t&&!img)return;i.value='';await db.collection('chats').add({by:S.me,k:key(),text:img?'':t,img:img||'',t:Date.now()})};
- return[h('div',{cls:'hd',text:'채팅'}),h('div',{cls:'msgs'},ms),
+ return[h('div',{cls:'hd',text:'채팅'}),...[nbanner()].filter(Boolean),h('div',{cls:'msgs'},ms),
   h('div',{cls:'bar'},h('button',{cls:'ic',text:'+',on:{click:async()=>{const f=await pick();if(f){const u=await up(f);if(u)send(u)}}}}),
    h('input',{id:'cin',placeholder:'메시지 보내기',on:{keydown:e=>{if(e.key==='Enter'&&!e.isComposing)send()}}}),
    h('button',{cls:'ic snd',title:'전송',on:{click:()=>send()}},svg(SEND)))];
@@ -216,7 +241,7 @@ function sheet(edit){
  }else{
   const items=ids.map(id=>h('button',{cls:'ac'+(id===S.me?' sel':''),on:{click:()=>{if(id===S.me){close();sheet(id)}else{S.me=id;ls('me',id);close();render()}}}},av(id),h('span',{text:S.acc[id].name})));
   if(ids.length<5)items.push(h('button',{cls:'ac',on:{click:()=>{const id='a'+Date.now().toString(36);close();sheet(id)}}},h('div',{cls:'av',text:'+'}),h('span',{text:'계정 생성'})));
-  body=[h('h3',{text:'계정 선택'}),h('div',{cls:'accs'},items),h('small',{style:'color:var(--sub)',text:'선택된 계정을 한 번 더 누르면 닉네임·사진을 바꿀 수 있어요. (최대 5개)'}),h('div',{cls:'btns'},h('button',{text:'로그아웃',on:{click:()=>{ls('side','');ls('me','');location.reload()}}}),h('button',{text:'닫기',on:{click:close}}))];
+  body=[h('h3',{text:'계정 선택'}),h('div',{cls:'accs'},items),h('small',{style:'color:var(--sub)',text:'선택된 계정을 한 번 더 누르면 닉네임·사진을 바꿀 수 있어요. (최대 5개)'}),notifRow(),h('div',{cls:'btns'},h('button',{text:'로그아웃',on:{click:()=>{ls('side','');ls('me','');location.reload()}}}),h('button',{text:'닫기',on:{click:close}}))];
  }
  const o=h('div',{cls:'ov',on:{click:e=>{if(e.target===o)close()}}},h('div',{cls:'sh'},body));document.body.append(o);
 }
